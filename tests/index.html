@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>TaskFlow – kiểm thử</title><style>body{font:16px/1.6 system-ui;margin:24px}</style>
+<h1>Kiểm thử cấu trúc dữ liệu</h1><pre id="out"></pre>
+<script src="../js/dsa.js"></script><script src="../js/store.js"></script>
+<script>
+const J = JSON.stringify, rnd = n => Math.floor(Math.random() * n);
+const eq = (a, b) => { if (J(a) !== J(b)) throw Error(`${J(a)} ≠ ${J(b)}`); };
+let pass = 0, fail = 0;
+function test(name, fn) {
+  try { fn(); pass++; out.textContent += `ĐẠT   ${name}\n`; }
+  catch (e) { fail++; out.textContent += `LỖI   ${name}: ${e.message}\n`; }
+}
+const T = (id, priority, due) => ({ id, title: id, note: '', priority, due });
+
+test('Stack: vào sau ra trước', () => { const s = new Stack(); s.push(1); s.push(2); eq([s.pop(), s.pop(), s.isEmpty()], [2, 1, true]); });
+test('LinkedList: chèn, xóa, liên kết hai chiều', () => {
+  const l = new LinkedList([{ id: 'a' }, { id: 'c' }]);
+  l.insertBefore({ id: 'b' }, l.find('c')); l.remove(l.find('a')); l.insertBefore({ id: 'd' }, null);
+  eq([...l].map(x => x.id), ['b', 'c', 'd']);
+  const back = []; for (let n = l.tail; n; n = n.prev) back.push(n.value.id);
+  eq(back, ['d', 'c', 'b']); eq(l.size, 3);
+});
+test('PriorityQueue: 300 lần ngẫu nhiên khớp kết quả sắp xếp', () => {
+  for (let k = 0; k < 300; k++) {
+    const a = Array.from({ length: rnd(40) }, () => rnd(50)), b = Array.from({ length: rnd(10) }, () => rnd(50));
+    const q = new PriorityQueue((x, y) => x > y, a); b.forEach(x => q.push(x));
+    const got = []; while (q.size) got.push(q.pop());
+    eq(got, [...a, ...b].sort((x, y) => y - x));
+  }
+});
+test('Merge sort: đúng và ổn định', () => {
+  for (let k = 0; k < 300; k++) {
+    const a = Array.from({ length: rnd(40) }, (_, i) => ({ v: rnd(6), i }));
+    eq(mergeSort(a, (x, y) => x.v - y.v), [...a].sort((x, y) => x.v - y.v || x.i - y.i));
+  }
+});
+test('Đề xuất: quá hạn trước, bỏ qua việc đã xong', () => {
+  const now = new Date(2026, 11, 31);
+  const s = new TaskStore({ lists: { todo: [T('xa', 3, '2027-03-01'), T('tre', 2, '2026-12-30')], done: [T('xong', 3, '2026-01-01')] } });
+  eq(s.queue(now).pop().task.id, 'tre'); eq(s.queue(now).size, 2);
+  eq(daysLeft('2027-01-01', now), 1);
+});
+test('Undo/Redo: 200 chuỗi thao tác ngẫu nhiên quay lui và làm lại đúng', () => {
+  for (let k = 0; k < 200; k++) {
+    let s = new TaskStore({ lists: { todo: [T('a', 1, ''), T('b', 2, '2027-01-01')], doing: [T('c', 3, '')] } });
+    const states = [J(s.snapshot())]; let n = 0;
+    const all = () => STATUSES.flatMap(x => [...s.lists[x]].map(t => t.id));
+    for (let i = 0; i < 40; i++) {
+      const size = s.undoStack.size, ids = all(), id = ids[rnd(ids.length)], op = rnd(7), st = STATUSES[rnd(3)];
+      if (op < 2 || !id) s.add(T('n' + n++, 1 + rnd(3), rnd(2) ? '2027-0' + (1 + rnd(9)) + '-10' : ''), st);
+      else if (op === 2) s.remove(id);
+      else if (op === 3) s.update(id, { title: 'x' + i, priority: 1 + rnd(3) });
+      else if (op === 4 || op === 5) { const l = [null, ...[...s.lists[st]].map(t => t.id)]; s.move(id, st, l[rnd(l.length)]); }
+      else rnd(5) ? s.sort(rnd(2) ? 'due' : 'priority') : s.replaceAll({ todo: [], doing: [], done: [] }, 'Xóa hết');
+      if (s.undoStack.size > size) states.push(J(s.snapshot()));
+    }
+    const live = s; s = new TaskStore({ lists: live.snapshot(), undo: JSON.parse(J(live.undoStack.toArray())) });
+    for (let i = states.length - 2; i >= 0; i--) { s.undo(); if (J(s.snapshot()) !== states[i]) throw Error('undo sai ở bước ' + i); }
+    if (s.undo() !== null) throw Error('undo khi rỗng');
+    for (let i = 1; i < states.length; i++) { s.redo(); if (J(s.snapshot()) !== states[i]) throw Error('redo sai ở bước ' + i); }
+  }
+});
+out.textContent += `\n${pass} đạt, ${fail} lỗi`;
+</script></html>

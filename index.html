@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskFlow – Quản lý công việc</title>
+<meta name="description" content="Bảng công việc tự đề xuất việc nên làm trước, có hoàn tác và khôi phục. Bài tập môn Cấu trúc dữ liệu và giải thuật.">
+<meta property="og:title" content="TaskFlow – Quản lý công việc">
+<meta property="og:description" content="Kéo thả công việc, hoàn tác thao tác, và để hàng đợi ưu tiên chọn việc nên làm trước.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300463c'/%3E%3Cpath d='M8 17l5 5L24 10' fill='none' stroke='%23e6f5c8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&subset=vietnamese&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band top">
+  <nav>
+    <h1>TaskFlow</h1>
+    <div class="row">
+      <button id="undo" class="ghost">Hoàn tác</button>
+      <button id="redo" class="ghost">Khôi phục</button>
+      <button id="new" class="primary">Thêm việc</button>
+    </div>
+  </nav>
+  <section id="suggest" aria-label="Đề xuất việc nên làm trước"></section>
+</header>
+
+<main class="band">
+  <div class="tools">
+    <label class="search">Tìm công việc<input id="search" type="search" autocomplete="off"></label>
+    <div class="row">
+      <button data-sort="due">Sắp theo hạn</button>
+      <button data-sort="priority">Sắp theo ưu tiên</button>
+      <button id="reset">Nạp dữ liệu mẫu</button>
+      <button id="clear">Xóa hết</button>
+    </div>
+  </div>
+  <div id="board"></div>
+  <p class="hint">Kéo thẻ để đổi thứ tự hoặc trạng thái (trên điện thoại, kéo ở nút ⠿). Công việc của bạn chỉ lưu trên trình duyệt này, người khác không thấy.</p>
+</main>
+
+<section class="band inside">
+  <h2>Cấu trúc dữ liệu đang chạy bên trong</h2>
+  <p>Các hình dưới đây vẽ từ dữ liệu thật trên bảng. Thử thêm, kéo hoặc hoàn tác rồi xem chúng thay đổi.</p>
+  <div class="ds">
+    <article class="wide">
+      <h3>Priority queue (max-heap)</h3>
+      <p>Việc điểm cao nhất luôn ở gốc, xem nó tốn O(1), lấy ra tốn O(log n). Heap được dựng lại trong O(n) sau mỗi thao tác vì điểm còn phụ thuộc ngày hôm nay.</p>
+      <div id="heap"></div>
+      <p class="small">Điểm = ưu tiên (thấp 10, vừa 20, cao 30) + độ gấp (quá hạn 40, hôm nay 30, ngày mai 25, trong 3 ngày 15, trong 7 ngày 8) + 5 nếu đang làm.</p>
+    </article>
+    <article>
+      <h3>Hai stack Undo và Redo</h3>
+      <p>Hoàn tác lấy thao tác trên đỉnh stack Undo, đảo ngược nó rồi đẩy sang stack Redo.</p>
+      <div id="stacks"></div>
+    </article>
+    <article class="full">
+      <h3>Danh sách liên kết đôi</h3>
+      <p>Mỗi cột là một danh sách. Kéo một thẻ chỉ nối lại vài con trỏ, không phải dời các thẻ khác. Hai nút sắp xếp dùng merge sort, O(n log n).</p>
+      <div id="chains"></div>
+    </article>
+  </div>
+</section>
+
+<dialog id="dialog" aria-labelledby="dlgTitle">
+  <form id="form" method="dialog">
+    <h2 id="dlgTitle"></h2>
+    <label>Tên công việc<input id="fTitle" required maxlength="120" autocomplete="off"></label>
+    <label>Ghi chú (không bắt buộc)<textarea id="fNote" rows="3" maxlength="500"></textarea></label>
+    <fieldset><legend>Mức ưu tiên</legend>
+      <label><input type="radio" name="prio" value="1" id="p1">Thấp</label>
+      <label><input type="radio" name="prio" value="2" id="p2">Vừa</label>
+      <label><input type="radio" name="prio" value="3" id="p3">Cao</label>
+    </fieldset>
+    <label>Hạn chót (không bắt buộc)<input id="fDue" type="date"></label>
+    <div class="row end"><button type="button" id="cancel">Hủy</button><button class="solid" id="save">Lưu</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="js/dsa.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
