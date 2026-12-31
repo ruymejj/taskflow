@@ -10,23 +10,28 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300463c'/%3E%3Cpath d='M8 17l5 5L24 10' fill='none' stroke='%23e6f5c8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&subset=vietnamese&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="band top">
   <nav>
-    <h1>TaskFlow</h1>
+    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e6f5c8"/><path d="M8 17l5 5L24 10" fill="none" stroke="#00463c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>TaskFlow</h1>
     <div class="row">
-      <button id="undo" class="ghost">Hoàn tác</button>
-      <button id="redo" class="ghost">Khôi phục</button>
-      <button id="new" class="primary">Thêm việc</button>
+      <button id="undo" class="ghost" aria-label="Hoàn tác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg>Hoàn tác</button>
+      <button id="redo" class="ghost" aria-label="Khôi phục"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg>Khôi phục</button>
+      <button id="new" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Thêm việc</button>
     </div>
   </nav>
-  <section id="suggest" aria-label="Đề xuất việc nên làm trước"></section>
+  <div class="hero">
+    <section id="suggest" aria-label="Đề xuất việc nên làm trước"></section>
+    <div id="heap"></div>
+  </div>
+  <div id="next"></div>
 </header>
 
 <main class="band">
+  <div class="progress"><span id="count"></span><div class="bar"><i id="fill"></i></div></div>
   <div class="tools">
     <label class="search">Tìm công việc<input id="search" type="search" autocomplete="off"></label>
     <div class="row">
@@ -42,13 +47,23 @@
 
 <section class="band inside">
   <h2>Cấu trúc dữ liệu đang chạy bên trong</h2>
-  <p>Các hình dưới đây vẽ từ dữ liệu thật trên bảng. Thử thêm, kéo hoặc hoàn tác rồi xem chúng thay đổi.</p>
+  <p>Các stack và danh sách dưới đây vẽ từ dữ liệu thật trên bảng. Thử thêm, kéo hoặc hoàn tác rồi xem chúng thay đổi.</p>
   <div class="ds">
-    <article class="wide">
+    <article>
       <h3>Priority queue (max-heap)</h3>
-      <p>Việc điểm cao nhất luôn ở gốc, xem nó tốn O(1), lấy ra tốn O(log n). Heap được dựng lại trong O(n) sau mỗi thao tác vì điểm còn phụ thuộc ngày hôm nay.</p>
-      <div id="heap"></div>
-      <p class="small">Điểm = ưu tiên (thấp 10, vừa 20, cao 30) + độ gấp (quá hạn 40, hôm nay 30, ngày mai 25, trong 3 ngày 15, trong 7 ngày 8) + 5 nếu đang làm.</p>
+      <p>Cây ở đầu trang chính là heap này. Việc điểm cao nhất luôn ở gốc: xem nó tốn O(1), lấy ra tốn O(log n). Heap được dựng lại trong O(n) sau mỗi thao tác vì điểm còn phụ thuộc ngày hôm nay.</p>
+      <div class="score">
+        <span class="h">Điểm = mức ưu tiên + độ gấp của hạn, cộng 5 nếu đang làm</span>
+        <span>Ưu tiên cao</span><i style="width:75%"></i><b>30</b>
+        <span>Ưu tiên vừa</span><i style="width:50%"></i><b>20</b>
+        <span>Ưu tiên thấp</span><i style="width:25%"></i><b>10</b>
+        <span class="h">Độ gấp của hạn</span>
+        <span>Quá hạn</span><i style="width:100%"></i><b>40</b>
+        <span>Hôm nay</span><i style="width:75%"></i><b>30</b>
+        <span>Ngày mai</span><i style="width:62.5%"></i><b>25</b>
+        <span>Trong 3 ngày</span><i style="width:37.5%"></i><b>15</b>
+        <span>Trong 7 ngày</span><i style="width:20%"></i><b>8</b>
+      </div>
     </article>
     <article>
       <h3>Hai stack Undo và Redo</h3>
@@ -78,8 +93,8 @@
   </form>
 </dialog>
 <div id="toast" role="status"></div>
-<script src="js/dsa.js"></script>
-<script src="js/store.js"></script>
-<script src="js/app.js"></script>
+<script src="js/dsa.js?v=2"></script>
+<script src="js/store.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>

@@ -14,6 +14,18 @@ function el(tag, props, ...kids) {
 }
 const btn = (text, onclick, props) => el('button', { type: 'button', onclick, ...props }, text);
 
+/** Biểu tượng SVG cố định, không chứa dữ liệu người dùng. */
+const ICONS = {
+  left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  grip: [6, 12, 18].map(y => `<circle cx="9" cy="${y}" r="1.8"/><circle cx="15" cy="${y}" r="1.8"/>`).join(''),
+};
+function iconBtn(icon, label, onclick, props) {
+  const b = btn('', onclick, { ariaLabel: label, title: label, ...props });
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+  return b;
+}
+
 function dateIn(days) {
   const d = new Date(); d.setDate(d.getDate() + days);
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
@@ -39,6 +51,7 @@ function open() {
   return new TaskStore({ lists: sample() });
 }
 const store = open();
+let dropped = null; // vị trí thả thẻ, để thẻ trượt tiếp từ đó
 let editing = null; // {id} khi sửa, {status} khi thêm
 
 /* ---------- Chữ mô tả ---------- */
@@ -79,24 +92,30 @@ function render() {
 }
 
 function drawSuggest(queue) {
-  const box = $('suggest');
   const top = queue.pop();
   if (!top) {
-    box.replaceChildren(el('div', {}, el('p', {}, 'Nên làm trước'), el('h2', {}, 'Không còn việc nào đang chờ'),
-      el('div', { className: 'row' }, btn('Thêm việc mới', () => openForm({ status: 'todo' }), { className: 'primary' }))));
+    $('suggest').replaceChildren(el('p', {}, 'Nên làm trước'), el('h2', {}, 'Không còn việc nào đang chờ'),
+      el('div', { className: 'row' }, btn('Thêm việc mới', () => openForm({ status: 'todo' }), { className: 'primary' })));
+    $('next').replaceChildren();
     return;
   }
-  const main = el('div', {}, el('p', {}, 'Nên làm trước'), el('h2', {}, top.task.title), el('p', {}, `${reason(top)} (${top.score} điểm)`),
+  $('suggest').replaceChildren(el('p', {}, 'Nên làm trước'), el('h2', {}, top.task.title), el('p', {}, reason(top)),
     el('div', { className: 'row' },
       btn('Đánh dấu đã xong', () => moveTo(top.task.id, 'done'), { className: 'primary' }),
       top.status === 'todo' ? btn('Bắt đầu làm', () => moveTo(top.task.id, 'doing'), { className: 'ghost' }) : null));
   const next = [];
   while (next.length < 3 && queue.size) next.push(queue.pop());
-  box.replaceChildren(main, ...(next.length ? [el('div', {}, el('p', {}, 'Tiếp theo'),
-    el('ol', {}, ...next.map(x => el('li', {}, x.task.title, el('span', {}, `${reason(x)} (${x.score} điểm)`)))))] : []));
+  $('next').replaceChildren(...(next.length ? [el('ol', { ariaLabel: 'Những việc tiếp theo' },
+    ...next.map((x, i) => el('li', {}, `${i + 2}. ${x.task.title}`, el('span', {}, reason(x)))))] : []));
 }
 
 function drawBoard() {
+  const total = STATUSES.reduce((n, s) => n + store.lists[s].size, 0), finished = store.lists.done.size;
+  $('count').textContent = total ? `Đã xong ${finished}/${total} việc` : 'Chưa có việc nào';
+  $('fill').style.width = (total ? finished / total * 100 : 0) + '%';
+  const old = new Map([...$('board').querySelectorAll('.card')].map(c => [c.dataset.id, c.getBoundingClientRect()]));
+  if (dropped) old.set(dropped.id, dropped.rect);
+  dropped = null;
   const q = $('search').value.trim().toLocaleLowerCase('vi');
   $('board').replaceChildren(...STATUSES.map(s => {
     const all = [...store.lists[s]];
@@ -109,60 +128,80 @@ function drawBoard() {
     col.dataset.status = s;
     return col;
   }));
+  glide(old);
+}
+
+/** Cho thẻ trượt từ vị trí cũ sang vị trí mới sau khi vẽ lại. */
+function glide(old) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const c of $('board').querySelectorAll('.card')) {
+    const a = old.get(c.dataset.id), b = c.getBoundingClientRect();
+    if (!a) c.animate([{ opacity: 0, transform: 'scale(.94)' }, {}], { duration: 200, easing: 'ease-out' });
+    else if (a.left !== b.left || a.top !== b.top)
+      c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, {}], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+/** Bấm một node trên heap thì đưa thẻ tương ứng vào tầm nhìn. */
+function reveal(id) {
+  if ($('search').value) { $('search').value = ''; drawBoard(); }
+  const c = [...$('board').querySelectorAll('.card')].find(x => x.dataset.id === id);
+  c.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  c.classList.add('flash');
+  setTimeout(() => c.classList.remove('flash'), 1800);
 }
 
 function card(t, s) {
   const i = STATUSES.indexOf(s), d = daysLeft(t.due);
-  const step = (dir, sign) => {
+  const step = (dir, icon) => {
     const to = STATUSES[i + dir];
-    return btn(sign, () => moveTo(t.id, to), to
-      ? { ariaLabel: `Chuyển “${t.title}” sang ${NAMES[to]}`, title: `Chuyển sang ${NAMES[to]}` }
-      : { disabled: true, ariaLabel: 'Không còn cột phía này' });
+    return to ? iconBtn(icon, `Chuyển “${t.title}” sang ${NAMES[to]}`, () => moveTo(t.id, to))
+      : iconBtn(icon, 'Không còn cột phía này', null, { disabled: true });
   };
   const c = el('article', { className: `card ${s}` },
     el('h3', {}, t.title),
     t.note ? el('p', { className: 'note' }, t.note) : null,
     el('div', { className: 'meta' }, el('span', { className: `p${t.priority}` }, PRIO[t.priority]),
       el('span', { className: s !== 'done' && d !== null && d <= 0 ? 'late' : '' }, s === 'done' && d < 0 ? `Hạn ${t.due.split('-').reverse().map(Number).join('/')}` : dueText(t.due))),
-    el('div', { className: 'acts' }, step(-1, '←'), step(1, '→'),
-      btn('Sửa', () => openForm({ id: t.id }), { className: 'txt', ariaLabel: `Sửa “${t.title}”` }),
-      btn('Xóa', () => { store.remove(t.id); done(); }, { className: 'txt', ariaLabel: `Xóa “${t.title}”` }),
-      btn('⠿', null, { className: 'grip', tabIndex: -1, title: 'Kéo để di chuyển', ariaLabel: 'Kéo để di chuyển' })));
+    el('div', { className: 'acts' }, step(-1, 'left'), step(1, 'right'),
+      iconBtn('edit', `Sửa “${t.title}”`, () => openForm({ id: t.id }), { className: 'txt' }),
+      iconBtn('trash', `Xóa “${t.title}”`, () => { store.remove(t.id); done(); }),
+      iconBtn('grip', 'Kéo để di chuyển', null, { className: 'grip', tabIndex: -1 })));
   c.dataset.id = t.id;
   return c;
 }
 
 function drawHeap(heap) {
-  const box = $('heap'), W = box.clientWidth, max = W < 560 ? 7 : 15;
-  const shown = heap.slice(0, max);
-  if (!shown.length) { box.replaceChildren(el('p', { className: 'empty' }, 'Heap đang rỗng.')); return; }
-  const levels = Math.floor(Math.log2(shown.length)) + 1, ROW = 88;
+  const box = $('heap'), W = box.clientWidth, shown = heap.slice(0, 7); // 3 tầng đầu
+  if (!shown.length) { box.replaceChildren(el('p', { className: 'cap' }, 'Heap đang rỗng. Thêm một việc để cây mọc lại.')); return; }
+  const levels = Math.floor(Math.log2(shown.length)) + 1, ROW = 122, TOP = 50, H = (levels - 1) * ROW + TOP + 62;
   const svg = (tag, attrs, text) => {
     const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const k in attrs) e.setAttribute(k, attrs[k]);
     if (text != null) e.textContent = text;
     return e;
   };
-  const root = svg('svg', { viewBox: `0 0 ${W} ${levels * ROW}`, height: levels * ROW, role: 'img', 'aria-label': `Heap có ${heap.length} việc, gốc là ${heap[0].task.title}` });
-  const at = i => { const l = Math.floor(Math.log2(i + 1)), n = 2 ** l; return { x: (i + 1 - n + .5) * W / n, y: l * ROW + 24, w: W / n }; };
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'group', 'aria-label': `Heap có ${heap.length} việc, gốc là ${heap[0].task.title}` });
+  const at = i => { const l = Math.floor(Math.log2(i + 1)), n = 2 ** l; return { x: (i + 1 - n + .5) * W / n, y: l * ROW + TOP, w: W / n, r: [46, 32, 25][l] }; };
   shown.forEach((_, i) => {
     if (!i) return;
-    const a = at(i), p = at((i - 1) >> 1);
-    root.append(svg('line', { x1: p.x, y1: p.y, x2: a.x, y2: a.y, stroke: '#00463c', 'stroke-width': 1.5 }));
+    const a = at(i), p = at((i - 1) >> 1), m = (p.y + a.y) / 2;
+    root.append(svg('path', { d: `M${p.x} ${p.y}C${p.x} ${m + 20} ${a.x} ${m - 10} ${a.x} ${a.y}`, fill: 'none', stroke: '#5fa092', 'stroke-width': 3 }));
   });
   shown.forEach((x, i) => {
-    const { x: cx, y, w } = at(i), chars = Math.min(26, Math.floor((w - 8) / 7.4)), name = x.task.title;
+    const { x: cx, y, w, r } = at(i), chars = Math.min(28, Math.floor((w - 6) / 7.6)), name = x.task.title;
     const label = name.length > chars ? name.slice(0, chars - 1).trimEnd() + '…' : name;
-    const g = svg('g', {});
-    const lw = Math.min(w, label.length * 7.4 + 8);
+    const lw = Math.min(w, label.length * 7.6 + 10);
+    const g = svg('g', { role: 'button', tabindex: 0, 'aria-label': `${name}, ${x.score} điểm. Xem thẻ` });
+    g.onclick = () => reveal(x.task.id);
+    g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reveal(x.task.id); } };
     g.append(svg('title', {}, `${name}: ${x.score} điểm`),
-      svg('circle', { cx, cy: y, r: 20, fill: i ? '#fff' : '#00463c', stroke: '#00463c', 'stroke-width': 1.5 }),
-      svg('text', { x: cx, y: y + 5, style: i ? '' : 'fill:#fff' }, x.score),
-      svg('rect', { x: cx - lw / 2, y: y + 23, width: lw, height: 18, fill: '#e6f5c8' }),
-      svg('text', { x: cx, y: y + 37, class: 't' }, label));
+      svg('circle', { class: 'disc', cx, cy: y, r, fill: ['', '#bfe3d6', '#ffd266', '#ff8a73'][x.task.priority], stroke: i ? '#00463c' : '#e6f5c8', 'stroke-width': i ? 0 : 4 }),
+      svg('text', { x: cx, y: y + (i ? 6 : 10), class: i ? '' : 'root' }, x.score),
+      svg('rect', { x: cx - lw / 2, y: y + r + 5, width: lw, height: 21, fill: '#00463c' }),
+      svg('text', { x: cx, y: y + r + 20, class: 't' }, label));
     root.append(g);
   });
-  box.replaceChildren(root, ...(heap.length > max ? [el('p', { className: 'small' }, `Và ${heap.length - max} việc nữa ở các tầng dưới.`)] : []));
+  box.replaceChildren(root, el('p', { className: 'cap' }, 'Số trong hình tròn là điểm ưu tiên. Bấm vào để tìm thẻ.' + (heap.length > 7 ? ` Còn ${heap.length - 7} việc ở các tầng dưới.` : '')));
 }
 
 function drawStacks() {
@@ -176,9 +215,9 @@ function drawStacks() {
 
 function drawChains() {
   $('chains').replaceChildren(...STATUSES.map(s => {
-    const row = el('div', { className: 'chain', tabIndex: 0 }, el('b', {}, NAMES[s]), 'null');
-    for (const t of store.lists[s]) row.append('⇄', el('span', { title: t.title }, t.title));
-    row.append('⇄', 'null');
+    const row = el('div', { className: `chain ${s}`, tabIndex: 0 }, el('b', {}, NAMES[s]), 'null ');
+    for (const t of store.lists[s]) row.append(' ⇄ ', el('span', { title: t.title }, t.title));
+    row.append('⇄ null');
     return row;
   }));
 }
@@ -287,11 +326,13 @@ function endDrag(commit) {
   const { fly, c, id, to } = drag;
   drag = null;
   if (!fly) return;
+  if (commit && to) dropped = { id, rect: { left: parseFloat(fly.style.left), top: parseFloat(fly.style.top) } };
   fly.remove(); slot.remove();
   c.classList.remove('lift');
   document.body.classList.remove('dragging');
   document.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
   if (commit && to && store.move(id, to.status, to.nextId)) done();
+  dropped = null;
 }
 addEventListener('pointerup', e => { if (e.pointerId === drag?.pid) endDrag(true); });
 addEventListener('pointercancel', e => { if (e.pointerId === drag?.pid) endDrag(false); });
